@@ -77,7 +77,14 @@ export default function WordGame() {
 
       if (key === 'ENTER') {
         if (currentGuess.length === WORD_LENGTH) {
-          const evaluated = evaluateGuess(currentGuess)
+          const guessUpper = currentGuess.toUpperCase()
+          const isCorrect = guessUpper === TARGET_WORD
+          
+          // If correct, make all letters green
+          const evaluated = isCorrect
+            ? guessUpper.split('').map((letter) => ({ letter, state: 'correct' as LetterState }))
+            : evaluateGuess(currentGuess)
+          
           const newGuesses = [...guesses]
           newGuesses[currentRow] = evaluated
           setGuesses(newGuesses)
@@ -90,11 +97,7 @@ export default function WordGame() {
             }
           })
 
-          if (currentGuess.toUpperCase() === TARGET_WORD) {
-            // Make all letters green when correct
-            const correctResult = evaluated.map(({ letter }) => ({ letter, state: 'correct' as LetterState }))
-            newGuesses[currentRow] = correctResult
-            setGuesses(newGuesses)
+          if (isCorrect) {
             setGameWon(true)
             setGameComplete('WORD_GAME')
           } else if (currentRow === MAX_ATTEMPTS - 1) {
@@ -159,35 +162,82 @@ export default function WordGame() {
           <Link href="/" className="text-pink-600 hover:text-pink-700 mb-4 inline-block">
             ← Back to Games
           </Link>
-          <h1 className="text-4xl font-bold text-gray-800 mb-2">Word Game</h1>
+          <h1 className="text-4xl font-bold text-gray-800 mb-2">Wordle</h1>
           <p className="text-gray-600">Guess the word in {MAX_ATTEMPTS} tries</p>
         </div>
 
         <div className="flex flex-col gap-2 mb-8">
           {guesses.map((row, rowIndex) => (
             <div key={rowIndex} className="flex gap-2 justify-center">
-              {row.map((cell, cellIndex) => (
-                <motion.div
-                  key={cellIndex}
-                  initial={false}
-                  animate={{
-                    scale: cell.state !== 'empty' ? [1, 1.1, 1] : 1,
-                    rotateX: cell.state !== 'empty' ? [0, 90, 0] : 0,
-                  }}
-                  transition={{ duration: 0.3 }}
-                  className={`w-14 h-14 md:w-16 md:h-16 border-2 flex items-center justify-center text-2xl font-bold rounded ${
-                    cell.state === 'correct'
-                      ? 'bg-green-500 border-green-600 text-white'
-                      : cell.state === 'present'
-                      ? 'bg-yellow-500 border-yellow-600 text-white'
-                      : cell.state === 'absent'
-                      ? 'bg-gray-400 border-gray-500 text-white'
-                      : 'bg-white border-gray-300 text-gray-800'
-                  }`}
-                >
-                  {cell.letter}
-                </motion.div>
-              ))}
+              {row.map((cell, cellIndex) => {
+                const shouldFlip = cell.state !== 'empty'
+                const delay = shouldFlip ? cellIndex * 0.1 : 0
+                return (
+                  <motion.div
+                    key={`${rowIndex}-${cellIndex}`}
+                    initial={false}
+                    animate={{
+                      rotateX: shouldFlip ? [0, 90, 0] : 0,
+                    }}
+                    transition={{
+                      duration: 0.6,
+                      delay: delay,
+                      ease: 'easeInOut',
+                    }}
+                    style={{
+                      transformStyle: 'preserve-3d',
+                      perspective: '1000px',
+                    }}
+                    className="relative"
+                  >
+                    <motion.div
+                      animate={{
+                        backgroundColor:
+                          cell.state === 'correct'
+                            ? '#22c55e'
+                            : cell.state === 'present'
+                            ? '#eab308'
+                            : cell.state === 'absent'
+                            ? '#9ca3af'
+                            : '#ffffff',
+                        borderColor:
+                          cell.state === 'correct'
+                            ? '#16a34a'
+                            : cell.state === 'present'
+                            ? '#ca8a04'
+                            : cell.state === 'absent'
+                            ? '#6b7280'
+                            : '#d1d5db',
+                        color:
+                          cell.state === 'correct'
+                            ? '#ffffff'
+                            : cell.state !== 'empty'
+                            ? '#ffffff'
+                            : '#1f2937',
+                      }}
+                      transition={{
+                        duration: 0.3,
+                        delay: delay + 0.3, // Change color at midpoint of flip
+                      }}
+                      className={`w-14 h-14 md:w-16 md:h-16 border-2 flex items-center justify-center text-2xl font-bold rounded ${
+                        cell.state === 'correct' ? 'text-white' : ''
+                      }`}
+                    >
+                      <motion.span
+                        animate={{
+                          opacity: shouldFlip ? [1, 0, 1] : 1,
+                        }}
+                        transition={{
+                          duration: 0.6,
+                          delay: delay,
+                        }}
+                      >
+                        {cell.letter}
+                      </motion.span>
+                    </motion.div>
+                  </motion.div>
+                )
+              })}
             </div>
           ))}
         </div>
@@ -232,14 +282,16 @@ export default function WordGame() {
               </motion.div>
               <h2 className="text-3xl font-bold text-green-600 mb-2">Congratulations!</h2>
               <p className="text-lg text-gray-700 mb-4">You found the word!</p>
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => router.push('/')}
-                className="bg-pink-500 text-white px-6 py-3 rounded-lg font-semibold"
-              >
-                Continue to Next Game
-              </motion.button>
+              <Link href="/connections">
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => router.push('/')}
+                  className="bg-pink-500 text-white px-6 py-3 rounded-lg font-semibold"
+                >
+                  Continue to Next Game
+                </motion.button>
+              </Link>
             </motion.div>
           )}
 

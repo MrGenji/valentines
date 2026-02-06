@@ -46,6 +46,28 @@ export default function Connections() {
   const [wordStates, setWordStates] = useState<Record<string, string>>({})
   const [shakeWords, setShakeWords] = useState<string[]>([])
 
+  // Organize words for display: solved groups in rows, then unsolved words in original shuffled order
+  const getDisplayOrder = (): string[] => {
+    const displayOrder: string[] = []
+    
+    // Get all solved words
+    const solvedWords = new Set(
+      solvedGroups.flatMap((idx) => GROUPS[idx].words)
+    )
+    
+    // Add solved groups first (each group in a row)
+    solvedGroups.forEach((groupIndex) => {
+      const group = GROUPS[groupIndex]
+      displayOrder.push(...group.words)
+    })
+    
+    // Add unsolved words in their original shuffled order
+    const unsolvedWords = SHUFFLED_WORDS.filter((word) => !solvedWords.has(word))
+    displayOrder.push(...unsolvedWords)
+    
+    return displayOrder
+  }
+
   const checkGroup = (words: string[]) => {
     for (let i = 0; i < GROUPS.length; i++) {
       const group = GROUPS[i]
@@ -133,7 +155,7 @@ export default function Connections() {
         </div>
 
         <div className="grid grid-cols-4 gap-3 mb-6">
-          {SHUFFLED_WORDS.map((word) => {
+          {getDisplayOrder().map((word, index) => {
             const isSelected = selectedWords.includes(word)
             const isSolved = !!wordStates[word]
             const shouldShake = shakeWords.includes(word)
@@ -142,10 +164,15 @@ export default function Connections() {
             return (
               <motion.button
                 key={word}
+                layout
+                initial={false}
                 onClick={() => handleWordClick(word)}
                 disabled={isSolved || gameWon || gameLost}
                 animate={shouldShake ? { x: [0, -10, 10, -10, 10, 0] } : {}}
-                transition={{ duration: 0.5 }}
+                transition={{ 
+                  layout: { duration: 0.5, ease: 'easeInOut' },
+                  shake: { duration: 0.5 }
+                }}
                 className={`p-4 rounded-lg font-semibold text-sm md:text-base border-2 transition-all ${
                   isSolved && solvedGroup
                     ? `${solvedGroup.color} ${solvedGroup.borderColor} text-white`

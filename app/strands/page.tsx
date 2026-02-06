@@ -1,205 +1,251 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import { setGameComplete } from '@/lib/storage'
-import Link from 'next/link'
 
-const GRID_SIZE = { rows: 6, cols: 8 }
+/**
+ * Strands (hard-coded per spec)
+ * - Grid is an 8×6 matrix using the provided letters (no procedural placement)
+ * - Words are validated ONLY by exact coordinate path match (no anagrams, no rotation)
+ * - Spangram path is authoritative and may reuse letters already in the grid
+ * - No overlap resolution, no overwrites, no filler logic
+ *
+ * Indexing: (row, col), (0,0) top-left
+ */
 
-// Redesigned word positions - all words are connected and findable
-const WORDS = [
-  { word: 'LOVE', positions: [[0, 0], [0, 1], [0, 2], [0, 3]] },
-  { word: 'KISS', positions: [[1, 3], [2, 3], [3, 3], [4, 3]] },
-  { word: 'HEART', positions: [[2, 0], [2, 1], [2, 2], [2, 3], [2, 4]] },
-  { word: 'CUTE', positions: [[4, 4], [4, 5], [5, 5], [5, 6]] },
-  { word: 'SWEET', positions: [[0, 5], [0, 6], [0, 7], [1, 7], [2, 7]] },
-  { word: 'DATE', positions: [[3, 0], [4, 0], [5, 0], [5, 1]] },
-  { word: 'ROSE', positions: [[5, 2], [5, 3], [5, 4], [4, 4]] },
-  { word: 'HUG', positions: [[3, 1], [3, 2], [4, 2]] },
+type Pos = [number, number]
+
+const GRID: string[][] = [
+  ['T', 'R', 'A', 'R', 'O', 'G'], // row 0
+  ['A', 'N', 'E', 'G', 'E', 'O'], // row 1
+  ['E', 'G', 'H', 'S', 'U', 'T'], // row 2
+  ['L', 'F', 'I', 'N', 'E', 'Y'], // row 3
+  ['L', 'V', 'E', 'O', 'S', 'H'], // row 4
+  ['O', 'A', 'R', 'F', 'Y', 'E'], // row 5
+  ['D', 'E', 'J', 'M', 'L', 'F'], // row 6
+  ['M', 'A', 'R', 'I', 'K', 'I'], // row 7
 ]
 
-const SPANGRAM = 'TOGETHER'
-const SPANGRAM_POSITIONS = [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [4, 6], [3, 7]]
+const GRID_SIZE = { rows: 8, cols: 6 } as const
 
-// Create grid with letters
-const createGrid = (): string[][] => {
-  const grid: string[][] = Array(GRID_SIZE.rows)
-    .fill(null)
-    .map(() => Array(GRID_SIZE.cols).fill(''))
+type TargetKind = 'word' | 'spangram'
+type Target = { id: string; label: string; kind: TargetKind; positions: Pos[] }
 
-  // Place words
-  WORDS.forEach(({ word, positions }) => {
-    positions.forEach(([row, col], idx) => {
-      if (row < GRID_SIZE.rows && col < GRID_SIZE.cols) {
-        // Only place if cell is empty or same letter (for overlaps)
-        if (!grid[row][col] || grid[row][col] === word[idx]) {
-          grid[row][col] = word[idx]
-        }
-      }
-    })
-  })
+const TARGETS: Target[] = [
+  {
+    id: 'spangram:loveofmylife',
+    label: 'loveofmylife',
+    kind: 'spangram',
+    positions: [
+      [4, 0],
+      [5, 0],
+      [4, 1],
+      [4, 2],
+      [4, 3],
+      [5, 3],
+      [6, 3],
+      [5, 4],
+      [6, 4],
+      [7, 5],
+      [6, 5],
+      [5, 5],
+    ],
+  },
+  {
+    id: 'word:dear',
+    label: 'dear',
+    kind: 'word',
+    positions: [
+      [6, 0],
+      [6, 1],
+      [5, 1],
+      [5, 2],
+    ],
+  },
+  {
+    id: 'word:marjik',
+    label: 'marjik',
+    kind: 'word',
+    positions: [
+      [7, 0],
+      [7, 1],
+      [7, 2],
+      [6, 2],
+      [7, 3],
+      [7, 4],
+    ],
+  },
+  {
+    id: 'word:angel',
+    label: 'angel',
+    kind: 'word',
+    positions: [
+      [1, 0],
+      [1, 1],
+      [2, 1],
+      [2, 0],
+      [3, 0],
+    ],
+  },
+  {
+    id: 'word:fineshyt',
+    label: 'fineshyt',
+    kind: 'word',
+    positions: [
+      [3, 1],
+      [3, 2],
+      [3, 3],
+      [3, 4],
+      [4, 4],
+      [4, 5],
+      [3, 5],
+      [2, 5],
+    ],
+  },
+  {
+    id: 'word:heart',
+    label: 'heart',
+    kind: 'word',
+    positions: [
+      [2, 2],
+      [1, 2],
+      [0, 2],
+      [0, 1],
+      [0, 0],
+    ],
+  },
+  {
+    id: 'word:gorgeous',
+    label: 'gorgeous',
+    kind: 'word',
+    positions: [
+      [0, 5],
+      [0, 4],
+      [0, 3],
+      [1, 3],
+      [1, 4],
+      [1, 5],
+      [2, 4],
+      [2, 3],
+    ],
+  },
+]
 
-  // Place spangram (overwrites if needed)
-  SPANGRAM_POSITIONS.forEach(([row, col], idx) => {
-    if (row < GRID_SIZE.rows && col < GRID_SIZE.cols) {
-      grid[row][col] = SPANGRAM[idx]
-    }
-  })
-  
-  // Fill empty cells with random letters
-  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-  for (let row = 0; row < GRID_SIZE.rows; row++) {
-    for (let col = 0; col < GRID_SIZE.cols; col++) {
-      if (!grid[row][col]) {
-        grid[row][col] = letters[Math.floor(Math.random() * letters.length)]
-      }
-    }
+function samePath(a: Pos[], b: Pos[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i][0] !== b[i][0] || a[i][1] !== b[i][1]) return false
   }
-
-  return grid
+  return true
 }
 
-interface FoundWordPath {
-  word: string
-  positions: Array<[number, number]>
+function inBounds([r, c]: Pos): boolean {
+  return r >= 0 && r < GRID_SIZE.rows && c >= 0 && c < GRID_SIZE.cols
+}
+
+function posKey([r, c]: Pos): string {
+  return `${r}-${c}`
+}
+
+function getCellCenter(
+  gridEl: HTMLDivElement | null,
+  cellEl: HTMLDivElement | null
+): { x: number; y: number } {
+  if (!gridEl || !cellEl) return { x: 0, y: 0 }
+  const cellRect = cellEl.getBoundingClientRect()
+  const gridRect = gridEl.getBoundingClientRect()
+  return {
+    x: cellRect.left + cellRect.width / 2 - gridRect.left,
+    y: cellRect.top + cellRect.height / 2 - gridRect.top,
+  }
 }
 
 export default function Strands() {
-  const [grid, setGrid] = useState<string[][]>([])
-  const [selectedCells, setSelectedCells] = useState<Array<[number, number]>>([])
-  const [foundWords, setFoundWords] = useState<string[]>([])
-  const [foundPaths, setFoundPaths] = useState<FoundWordPath[]>([])
-  const [isSelecting, setIsSelecting] = useState(false)
-  const [gameWon, setGameWon] = useState(false)
-  const [cellPositions, setCellPositions] = useState<Record<string, { x: number; y: number }>>({})
-  const [svgKey, setSvgKey] = useState(0)
   const gridRef = useRef<HTMLDivElement>(null)
   const cellRefs = useRef<Record<string, HTMLDivElement | null>>({})
 
+  const [isSelecting, setIsSelecting] = useState(false)
+  const [selectedPath, setSelectedPath] = useState<Pos[]>([])
+  const [foundIds, setFoundIds] = useState<Set<string>>(() => new Set())
+  const [foundPaths, setFoundPaths] = useState<Record<string, Pos[]>>({})
+  const [gameWon, setGameWon] = useState(false)
+
+  // Defensive validation: ensure the hardcoded grid matches declared size.
   useEffect(() => {
-    setGrid(createGrid())
+    if (GRID.length !== GRID_SIZE.rows) throw new Error('GRID row count mismatch')
+    if (GRID.some((r) => r.length !== GRID_SIZE.cols)) throw new Error('GRID col count mismatch')
+    for (const t of TARGETS) {
+      if (t.positions.some((p) => !inBounds(p))) throw new Error(`Target out of bounds: ${t.id}`)
+    }
   }, [])
 
-  const getWordAtPath = (path: Array<[number, number]>): string => {
-    return path.map(([row, col]) => grid[row]?.[col] || '').join('')
+  const foundTargets = useMemo(() => TARGETS.filter((t) => foundIds.has(t.id)), [foundIds])
+
+  function isCellSelected(r: number, c: number) {
+    return selectedPath.some(([rr, cc]) => rr === r && cc === c)
   }
 
-  const checkWord = (word: string): boolean => {
-    const allWords = [...WORDS.map((w) => w.word), SPANGRAM]
-    const reversedWord = word.split('').reverse().join('')
-    return (allWords.includes(word) || allWords.includes(reversedWord)) && 
-           !foundWords.includes(word) && 
-           !foundWords.includes(reversedWord)
+  function isCellFound(r: number, c: number) {
+    return Object.values(foundPaths).some((path) => path.some(([rr, cc]) => rr === r && cc === c))
   }
 
-  const handleCellMouseDown = (row: number, col: number) => {
+  function tryCompletePath(path: Pos[]) {
+    const match = TARGETS.find((t) => samePath(path, t.positions))
+    if (!match) return false
+    if (foundIds.has(match.id)) return true
+
+    setFoundIds((prev) => new Set(prev).add(match.id))
+    setFoundPaths((prev) => ({ ...prev, [match.id]: path }))
+
+    return true
+  }
+
+  function handlePointerDown(r: number, c: number) {
     if (gameWon) return
     setIsSelecting(true)
-    setSelectedCells([[row, col]])
+    setSelectedPath([[r, c]])
   }
 
-  const handleCellMouseEnter = (row: number, col: number) => {
+  function handlePointerEnter(r: number, c: number) {
     if (!isSelecting || gameWon) return
+    setSelectedPath((prev) => {
+      if (prev.length === 0) return [[r, c]]
 
-    const lastCell = selectedCells[selectedCells.length - 1]
-    if (!lastCell) return
+      const last = prev[prev.length - 1]
+      const dr = Math.abs(r - last[0])
+      const dc = Math.abs(c - last[1])
+      const isAdjacent = dr <= 1 && dc <= 1 && !(dr === 0 && dc === 0)
+      if (!isAdjacent) return prev
 
-    const [lastRow, lastCol] = lastCell
-    const rowDiff = Math.abs(row - lastRow)
-    const colDiff = Math.abs(col - lastCol)
+      const alreadyUsed = prev.some(([rr, cc]) => rr === r && cc === c)
+      if (alreadyUsed) return prev
 
-    // Allow horizontal, vertical, and diagonal connections
-    if (
-      (rowDiff <= 1 && colDiff <= 1) &&
-      !(rowDiff === 0 && colDiff === 0) &&
-      !selectedCells.some(([r, c]) => r === row && c === col)
-    ) {
-      setSelectedCells([...selectedCells, [row, col]])
-    }
+      return [...prev, [r, c]]
+    })
   }
 
-  const handleMouseUp = () => {
-    if (!isSelecting) return
-    setIsSelecting(false)
-
-    if (selectedCells.length >= 3) {
-      const word = getWordAtPath(selectedCells)
-      const reversedWord = word.split('').reverse().join('')
-      const allWords = [...WORDS.map((w) => w.word), SPANGRAM]
-      const foundWord = allWords.includes(word) ? word : (allWords.includes(reversedWord) ? reversedWord : null)
-      
-      if (foundWord && checkWord(foundWord)) {
-        const newFoundWords = [...foundWords, foundWord]
-        setFoundWords(newFoundWords)
-        
-        // Store the path for this found word
-        const path = foundWord === word ? selectedCells : [...selectedCells].reverse()
-        setFoundPaths([...foundPaths, { word: foundWord, positions: path }])
-        
-        if (newFoundWords.length === WORDS.length + 1) {
-          // +1 for spangram
-          setGameWon(true)
-          setGameComplete('STRANDS')
-        }
+  useEffect(() => {
+    const handlePointerUp = () => {
+      if (!isSelecting) return
+      setIsSelecting(false)
+      if (selectedPath.length >= 2) {
+        tryCompletePath(selectedPath)
       }
+      setSelectedPath([])
     }
 
-    setSelectedCells([])
-  }
-
-  const isCellSelected = (row: number, col: number): boolean => {
-    return selectedCells.some(([r, c]) => r === row && c === col)
-  }
-
-  const isCellFound = (row: number, col: number): boolean => {
-    return foundPaths.some((path) =>
-      path.positions.some(([r, c]) => r === row && c === col)
-    )
-  }
+    window.addEventListener('pointerup', handlePointerUp)
+    return () => window.removeEventListener('pointerup', handlePointerUp)
+  }, [isSelecting, selectedPath])
 
   useEffect(() => {
-    // Update cell positions after render
-    const updatePositions = () => {
-      if (!gridRef.current) return
-      const positions: Record<string, { x: number; y: number }> = {}
-      const gridRect = gridRef.current.getBoundingClientRect()
-
-      Object.keys(cellRefs.current).forEach((key) => {
-        const cell = cellRefs.current[key]
-        if (cell) {
-          const rect = cell.getBoundingClientRect()
-          positions[key] = {
-            x: rect.left + rect.width / 2 - gridRect.left,
-            y: rect.top + rect.height / 2 - gridRect.top,
-          }
-        }
-      })
-      setCellPositions(positions)
-      setSvgKey((prev) => prev + 1) // Force SVG re-render
+    if (!gameWon && foundIds.size === TARGETS.length) {
+      setGameWon(true)
+      setGameComplete('STRANDS')
     }
-
-    // Update on mount and when grid changes
-    const timeoutId = setTimeout(updatePositions, 100)
-    window.addEventListener('resize', updatePositions)
-    return () => {
-      clearTimeout(timeoutId)
-      window.removeEventListener('resize', updatePositions)
-    }
-  }, [grid, foundPaths, selectedCells])
-
-  const getCellPosition = (row: number, col: number): { x: number; y: number } => {
-    return cellPositions[`${row}-${col}`] || { x: 0, y: 0 }
-  }
-
-  useEffect(() => {
-    window.addEventListener('mouseup', handleMouseUp)
-    return () => window.removeEventListener('mouseup', handleMouseUp)
-  }, [isSelecting, selectedCells, foundWords, foundPaths])
-
-  if (grid.length === 0) {
-    return <div className="min-h-screen flex items-center justify-center">Loading...</div>
-  }
+  }, [foundIds.size, gameWon])
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-white to-pink-50 flex flex-col items-center justify-center p-4">
@@ -209,100 +255,87 @@ export default function Strands() {
             ← Back to Games
           </Link>
           <h1 className="text-4xl font-bold text-gray-800 mb-2">Strands</h1>
-          <p className="text-gray-600">Find words by connecting letters. Theme: Love & Romance</p>
+          <p className="text-gray-600">Connect letters to find the hidden words</p>
         </div>
 
-        <div className="mb-6 relative" style={{ minHeight: '400px' }}>
+        <div className="mb-6 relative flex justify-center">
           <div
             ref={gridRef}
-            className="grid gap-0.5 justify-center relative"
+            className="grid gap-1 justify-center relative inline-grid"
             style={{ gridTemplateColumns: `repeat(${GRID_SIZE.cols}, minmax(0, 1fr))` }}
           >
-            {/* SVG for drawing lines */}
-            <svg
-              key={svgKey}
-              className="absolute pointer-events-none z-10"
-              style={{
-                left: 0,
-                top: 0,
-                width: '100%',
-                height: '100%',
-              }}
-            >
-                {/* Draw lines for found words */}
-                {foundPaths.map((path, pathIdx) => {
-                  if (path.positions.length < 2) return null
-                  return path.positions.slice(0, -1).map(([row1, col1], idx) => {
-                    const [row2, col2] = path.positions[idx + 1]
-                    const pos1 = getCellPosition(row1, col1)
-                    const pos2 = getCellPosition(row2, col2)
-                    if (pos1.x === 0 && pos1.y === 0 && pos2.x === 0 && pos2.y === 0) return null
-                    return (
-                      <line
-                        key={`found-${pathIdx}-${idx}`}
-                        x1={pos1.x}
-                        y1={pos1.y}
-                        x2={pos2.x}
-                        y2={pos2.y}
-                        stroke="#ec4899"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                      />
-                    )
-                  })
-                })}
-                
-                {/* Draw line for currently selected cells */}
-                {selectedCells.length > 1 && selectedCells.slice(0, -1).map(([row1, col1], idx) => {
-                  const [row2, col2] = selectedCells[idx + 1]
-                  const pos1 = getCellPosition(row1, col1)
-                  const pos2 = getCellPosition(row2, col2)
-                  if (pos1.x === 0 && pos1.y === 0 && pos2.x === 0 && pos2.y === 0) return null
+            {/* Lines layer */}
+            <svg className="absolute inset-0 pointer-events-none z-10" width="100%" height="100%">
+              {/* Found lines */}
+              {TARGETS.filter((t) => foundPaths[t.id]).map((t) => {
+                const path = foundPaths[t.id]
+                return path.slice(0, -1).map((p1, idx) => {
+                  const p2 = path[idx + 1]
+                  const c1 = getCellCenter(gridRef.current, cellRefs.current[posKey(p1)])
+                  const c2 = getCellCenter(gridRef.current, cellRefs.current[posKey(p2)])
                   return (
                     <line
-                      key={`selected-${idx}`}
-                      x1={pos1.x}
-                      y1={pos1.y}
-                      x2={pos2.x}
-                      y2={pos2.y}
-                      stroke="#f472b6"
-                      strokeWidth="2"
+                      key={`${t.id}:seg:${idx}`}
+                      x1={c1.x}
+                      y1={c1.y}
+                      x2={c2.x}
+                      y2={c2.y}
+                      stroke={t.kind === 'spangram' ? '#db2777' : '#ec4899'}
+                      strokeWidth={t.kind === 'spangram' ? 5 : 4}
                       strokeLinecap="round"
-                      strokeDasharray="4 4"
+                    />
+                  )
+                })
+              })}
+
+              {/* Current selection line */}
+              {selectedPath.length > 1 &&
+                selectedPath.slice(0, -1).map((p1, idx) => {
+                  const p2 = selectedPath[idx + 1]
+                  const c1 = getCellCenter(gridRef.current, cellRefs.current[posKey(p1)])
+                  const c2 = getCellCenter(gridRef.current, cellRefs.current[posKey(p2)])
+                  return (
+                    <line
+                      key={`sel:seg:${idx}`}
+                      x1={c1.x}
+                      y1={c1.y}
+                      x2={c2.x}
+                      y2={c2.y}
+                      stroke="#f472b6"
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                      strokeDasharray="5 5"
                     />
                   )
                 })}
-              </svg>
+            </svg>
 
-            {grid.map((row, rowIndex) =>
-              row.map((letter, colIndex) => {
-                const selected = isCellSelected(rowIndex, colIndex)
-                const found = isCellFound(rowIndex, colIndex)
-                const cellKey = `${rowIndex}-${colIndex}`
-
+            {/* Cells */}
+            {GRID.map((row, r) =>
+              row.map((letter, c) => {
+                const selected = isCellSelected(r, c)
+                const found = isCellFound(r, c)
+                const key = `${r}-${c}`
                 return (
                   <motion.div
-                    key={cellKey}
+                    key={key}
                     ref={(el) => {
-                      cellRefs.current[cellKey] = el
+                      cellRefs.current[key] = el
                     }}
-                    onMouseDown={() => handleCellMouseDown(rowIndex, colIndex)}
-                    onMouseEnter={() => handleCellMouseEnter(rowIndex, colIndex)}
+                    onPointerDown={() => handlePointerDown(r, c)}
+                    onPointerEnter={() => handlePointerEnter(r, c)}
                     animate={{
-                      scale: selected ? 1.1 : 1,
-                      backgroundColor: found
-                        ? '#fce7f3'
-                        : selected
-                        ? '#fbcfe8'
-                        : '#ffffff',
+                      scale: selected ? 1.06 : 1,
+                      backgroundColor: found ? '#fce7f3' : selected ? '#fbcfe8' : '#ffffff',
                     }}
-                    className={`w-12 h-12 md:w-14 md:h-14 border-2 flex items-center justify-center text-xl font-bold rounded cursor-pointer select-none relative z-20 ${
+                    className={`w-12 h-12 md:w-14 md:h-14 border-2 flex items-center justify-center text-xl font-bold rounded-full select-none relative z-20 ${
                       found
                         ? 'border-pink-400 text-pink-700'
                         : selected
                         ? 'border-pink-500 text-pink-700'
                         : 'border-gray-300 text-gray-800'
                     }`}
+                    style={{ touchAction: 'none' }}
                   >
                     {letter}
                   </motion.div>
@@ -313,28 +346,35 @@ export default function Strands() {
         </div>
 
         <div className="mb-6">
-          <h3 className="text-lg font-semibold mb-2 text-gray-700">Found Words:</h3>
-          <div className="flex flex-wrap gap-2">
-            {foundWords.map((word, idx) => (
-              <motion.span
-                key={idx}
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                className="bg-pink-200 text-pink-800 px-3 py-1 rounded-lg font-semibold"
-              >
-                {word}
-              </motion.span>
-            ))}
+          <h3 className="text-lg font-semibold mb-2 text-gray-700">Words:</h3>
+          <div className="flex flex-wrap gap-2 justify-center">
+            {TARGETS.map((t) => {
+              const found = foundIds.has(t.id)
+              return (
+                <span
+                  key={t.id}
+                  className={`px-3 py-1 rounded-full-lg font-semibold ${
+                    found
+                      ? t.kind === 'spangram'
+                        ? 'bg-pink-600 text-white'
+                        : 'bg-pink-200 text-pink-800'
+                      : 'bg-gray-200 text-gray-500'
+                  }`}
+                >
+                  {t.label}
+                </span>
+              )
+            })}
           </div>
-          <p className="text-sm text-gray-500 mt-2">
-            {foundWords.length} / {WORDS.length + 1} words found
+          <p className="text-sm text-gray-500 mt-2 text-center">
+            {foundTargets.length} / {TARGETS.length} found
           </p>
         </div>
 
         <AnimatePresence>
           {gameWon && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
+              initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
               className="text-center mb-4"
@@ -353,7 +393,7 @@ export default function Strands() {
                 <motion.button
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.95 }}
-                  className="bg-pink-500 text-white px-6 py-3 rounded-lg font-semibold"
+                  className="bg-pink-500 text-white px-6 py-3 rounded-full-lg font-semibold"
                 >
                   Continue to Next Game
                 </motion.button>

@@ -12,9 +12,7 @@ const MIN_WORD_LENGTH = 4
 
 // Valid words that can be formed (simplified list)
 const VALID_WORDS = [
-  'LOVE', 'LIVE', 'LIE', 'LIEU', 'LIVE', 'LOVE', 'OVULE', 'VOILE', 'VILE',
-  'EVIL', 'OILY', 'LIVE', 'LOVE', 'YULE', 'VOLE', 'LIVE', 'LOVE', 'OVULE',
-  'VOILE', 'VILE', 'EVIL', 'OILY', 'LIVE', 'LOVE', 'YULE', 'VOLE',
+  'OLIVE', 'LIVE', 'LIEU', 'VILE', 'EVIL', 'OILY', 'VOILE', 'ILOVEYOU'
 ]
 
 // Map words to letters they reveal (cycling through TARGET_PHRASE)
