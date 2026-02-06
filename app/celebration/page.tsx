@@ -132,7 +132,7 @@ export default function Celebration() {
           transition={{ delay: 0.2 }}
           className="text-7xl md:text-9xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-pink-500 via-red-500 to-pink-500 mb-8"
         >
-          YAAAAAAY!
+          YAAAAAAAAAAAAY!
         </motion.h1>
 
         <motion.div
@@ -150,7 +150,7 @@ export default function Celebration() {
           transition={{ delay: 0.4 }}
           className="text-3xl md:text-4xl text-gray-700 font-semibold"
         >
-          You&apos;re the best! 💕
+          hey i LOVE YOU 💕
         </motion.p>
 
         <motion.div

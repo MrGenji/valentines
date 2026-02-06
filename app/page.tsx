@@ -63,7 +63,7 @@ export default function Home() {
         className="max-w-4xl w-full"
       >
         <h1 className="text-4xl md:text-5xl font-bold text-center mb-4 text-gray-800">
-          Valentine&apos;s Day Games
+          Amit York Times Games
         </h1>
         <p className="text-center text-lg text-gray-600 mb-8">
           Solve all the games to unlock something special 💌

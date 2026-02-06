@@ -1,34 +1,23 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { setGameComplete } from '@/lib/storage'
 import Link from 'next/link'
 
 const CENTER_LETTER = 'I'
 const OUTER_LETTERS = ['V', 'E', 'U', 'O', 'Y', 'L']
-const TARGET_PHRASE = 'ILOVEYOU'
+const PANGRAM = 'ILOVEYOU'
 const MIN_WORD_LENGTH = 4
 
-// Valid words that can be formed (simplified list)
+// Valid words that can be formed (bonus words)
 const VALID_WORDS = [
-  'OLIVE', 'LIVE', 'LIEU', 'VILE', 'EVIL', 'OILY', 'VOILE', 'ILOVEYOU'
+  'OLIVE', 'LIVE', 'LIEU', 'VILE', 'EVIL', 'OILY', 'ILOVEYOU'
 ]
-
-// Map words to letters they reveal (cycling through TARGET_PHRASE)
-const wordToLetter: Record<string, string> = {}
-let letterIndex = 0
-VALID_WORDS.forEach((word) => {
-  if (!wordToLetter[word]) {
-    wordToLetter[word] = TARGET_PHRASE[letterIndex % TARGET_PHRASE.length]
-    letterIndex++
-  }
-})
 
 export default function SpellingBee() {
   const [currentWord, setCurrentWord] = useState('')
   const [foundWords, setFoundWords] = useState<string[]>([])
-  const [collectedLetters, setCollectedLetters] = useState<string[]>([])
   const [error, setError] = useState('')
   const [gameWon, setGameWon] = useState(false)
   const [points, setPoints] = useState(0)
@@ -65,34 +54,34 @@ export default function SpellingBee() {
     }
 
     // Check if word uses only valid letters
-    const wordLetters = new Set(word.split(''))
+    const wordLetters = word.split('')
     const validLetters = new Set(allLetters)
-    const invalidLetter = [...wordLetters].find((l) => !validLetters.has(l))
+    const invalidLetter = wordLetters.find((l) => !validLetters.has(l))
     if (invalidLetter) {
       setError(`Word contains invalid letter "${invalidLetter}"`)
       return
     }
 
-    // Check if word is valid (simplified - in real game would check dictionary)
-    if (VALID_WORDS.includes(word)) {
+    // Check if word is valid
+    if (VALID_WORDS.includes(word) || word === PANGRAM) {
+      // Check if the word is the pangram - if so, game ends
+      if (word === PANGRAM) {
+        const newFoundWords = [...foundWords, word]
+        setFoundWords(newFoundWords)
+        setPoints(points + word.length * 2) // Double points for pangram
+        setCurrentWord('')
+        setError('')
+        setGameWon(true)
+        setGameComplete('SPELLING_BEE')
+        return
+      }
+
+      // Bonus word - add points
       const newFoundWords = [...foundWords, word]
       setFoundWords(newFoundWords)
-      const revealedLetter = wordToLetter[word] || TARGET_PHRASE[foundWords.length % TARGET_PHRASE.length]
-      const newCollectedLetters = [...collectedLetters, revealedLetter]
-      setCollectedLetters(newCollectedLetters)
       setPoints(points + word.length)
       setCurrentWord('')
       setError('')
-
-      // Check if phrase is complete
-      const phrase = newCollectedLetters.join('')
-      if (phrase.length >= TARGET_PHRASE.length) {
-        const phraseSoFar = phrase.slice(0, TARGET_PHRASE.length)
-        if (phraseSoFar === TARGET_PHRASE) {
-          setGameWon(true)
-          setGameComplete('SPELLING_BEE')
-        }
-      }
     } else {
       setError('Not a valid word')
     }
@@ -114,10 +103,11 @@ export default function SpellingBee() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [currentWord, foundWords, collectedLetters, gameWon])
+  }, [currentWord, foundWords, gameWon, points])
 
-  const getCurrentPhrase = () => {
-    return collectedLetters.join('')
+  // Equilateral hexagon clip-path (point-up orientation)
+  const hexagonStyle = {
+    clipPath: 'polygon(50% 0%, 100% 21.13%, 100% 78.87%, 50% 100%, 0% 78.87%, 0% 21.13%)',
   }
 
   return (
@@ -129,77 +119,62 @@ export default function SpellingBee() {
           </Link>
           <h1 className="text-4xl font-bold text-gray-800 mb-2">Spelling Bee</h1>
           <p className="text-gray-600">
-            Form words using the letters. Words must include the center letter and be at least {MIN_WORD_LENGTH} letters.
+            Find the PANGRAM. Must include the center letter and be at least {MIN_WORD_LENGTH} letters.
+          </p>
+          <p className="text-gray-600">
+            But you knew that already 😛💕
           </p>
           <p className="text-lg font-semibold text-pink-600 mt-2">Points: {points}</p>
         </div>
 
-        <div className="mb-8">
-          <div className="text-center mb-4">
-            <h3 className="text-lg font-semibold text-gray-700 mb-2">Collected Letters:</h3>
-            <div className="flex justify-center gap-2 flex-wrap">
-              {TARGET_PHRASE.split('').map((letter, idx) => {
-                const isCollected = idx < collectedLetters.length && collectedLetters[idx] === letter
-                return (
-                  <motion.div
-                    key={idx}
-                    initial={{ scale: 0 }}
-                    animate={{ scale: isCollected ? 1 : 0.5 }}
-                    className={`w-12 h-12 rounded-full flex items-center justify-center text-2xl font-bold ${
-                      isCollected
-                        ? 'bg-pink-500 text-white'
-                        : 'bg-gray-200 text-gray-400'
-                    }`}
-                  >
-                    {isCollected ? letter : '?'}
-                  </motion.div>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-
+        {/* Hexagonal letter layout */}
         <div className="mb-8 flex justify-center">
-          <div className="relative">
-            {/* Outer letters */}
-            <div className="relative w-64 h-64">
-              {OUTER_LETTERS.map((letter, idx) => {
-                const angle = (idx * 360) / OUTER_LETTERS.length
-                const radius = 80
-                const x = Math.cos((angle * Math.PI) / 180) * radius
-                const y = Math.sin((angle * Math.PI) / 180) * radius
+          <div className="relative" style={{ width: '240px', height: '240px' }}>
+            {/* Outer letters in hexagon pattern */}
+            {OUTER_LETTERS.map((letter, idx) => {
+              const angle = (idx * 360) / OUTER_LETTERS.length
+              const radius = 80 // Reduced radius to bring letters closer
+              const x = Math.cos((angle * Math.PI) / 180) * radius
+              const y = Math.sin((angle * Math.PI) / 180) * radius
 
-                return (
-                  <motion.button
-                    key={letter}
-                    whileHover={{ scale: 1.1 }}
-                    whileTap={{ scale: 0.9 }}
-                    onClick={() => handleLetterClick(letter)}
-                    disabled={gameWon}
-                    style={{
-                      position: 'absolute',
-                      left: `calc(50% + ${x}px)`,
-                      top: `calc(50% + ${y}px)`,
-                      transform: 'translate(-50%, -50%)',
-                    }}
-                    className="w-14 h-14 rounded-full bg-yellow-400 hover:bg-yellow-500 text-gray-800 font-bold text-xl shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {letter}
-                  </motion.button>
-                )
-              })}
+              return (
+                <button
+                  key={letter}
+                  onClick={() => handleLetterClick(letter)}
+                  disabled={gameWon}
+                  style={{
+                    position: 'absolute',
+                    left: `calc(50% + ${x}px)`,
+                    top: `calc(50% + ${y}px)`,
+                    transform: 'translate(-50%, -50%)',
+                    width: '56px',
+                    height: '56px',
+                    ...hexagonStyle,
+                  }}
+                  className="bg-yellow-400 hover:bg-yellow-300 text-gray-800 font-bold text-xl shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center transition-colors"
+                >
+                  {letter}
+                </button>
+              )
+            })}
 
-              {/* Center letter */}
-              <motion.button
-                whileHover={{ scale: 1.1 }}
-                whileTap={{ scale: 0.9 }}
-                onClick={() => handleLetterClick(CENTER_LETTER)}
-                disabled={gameWon}
-                className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full bg-pink-500 hover:bg-pink-600 text-white font-bold text-3xl shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {CENTER_LETTER}
-              </motion.button>
-            </div>
+            {/* Center letter */}
+            <button
+              onClick={() => handleLetterClick(CENTER_LETTER)}
+              disabled={gameWon}
+              style={{
+                position: 'absolute',
+                top: '50%',
+                left: '50%',
+                transform: 'translate(-50%, -50%)',
+                width: '72px',
+                height: '72px',
+                ...hexagonStyle,
+              }}
+              className="bg-pink-500 hover:bg-pink-400 text-white font-bold text-3xl shadow-lg disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center transition-colors"
+            >
+              {CENTER_LETTER}
+            </button>
           </div>
         </div>
 
@@ -259,7 +234,11 @@ export default function SpellingBee() {
                 key={idx}
                 initial={{ scale: 0 }}
                 animate={{ scale: 1 }}
-                className="bg-pink-200 text-pink-800 px-3 py-1 rounded-lg font-semibold"
+                className={`px-3 py-1 rounded-lg font-semibold ${
+                  word === PANGRAM
+                    ? 'bg-red-500 text-white'
+                    : 'bg-pink-200 text-pink-800'
+                }`}
               >
                 {word}
               </motion.span>
@@ -284,7 +263,8 @@ export default function SpellingBee() {
                 💕
               </motion.div>
               <h2 className="text-3xl font-bold text-pink-600 mb-2">Perfect!</h2>
-              <p className="text-lg text-gray-700 mb-4">You spelled: {TARGET_PHRASE}</p>
+              <p className="text-lg text-gray-700 mb-4">You found the pangram: {PANGRAM}</p>
+              <p className="text-md text-gray-600 mb-4">Final Score: {points} points</p>
               <Link href="/">
                 <motion.button
                   whileHover={{ scale: 1.05 }}
@@ -301,4 +281,3 @@ export default function SpellingBee() {
     </div>
   )
 }
-

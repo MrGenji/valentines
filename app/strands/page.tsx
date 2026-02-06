@@ -280,7 +280,7 @@ export default function Strands() {
                       y1={c1.y}
                       x2={c2.x}
                       y2={c2.y}
-                      stroke={t.kind === 'spangram' ? '#db2777' : '#ec4899'}
+                      stroke={t.kind === 'spangram' ? '#dc2626' : '#ec4899'}
                       strokeWidth={t.kind === 'spangram' ? 5 : 4}
                       strokeLinecap="round"
                     />
@@ -316,6 +316,12 @@ export default function Strands() {
                 const selected = isCellSelected(r, c)
                 const found = isCellFound(r, c)
                 const key = `${r}-${c}`
+                
+                // Check if this cell is part of the spangram
+                const spangramTarget = TARGETS.find((t) => t.kind === 'spangram')
+                const isSpangramCell = spangramTarget && foundIds.has(spangramTarget.id) && 
+                  spangramTarget.positions.some(([pr, pc]) => pr === r && pc === c)
+                
                 return (
                   <motion.div
                     key={key}
@@ -326,11 +332,17 @@ export default function Strands() {
                     onPointerEnter={() => handlePointerEnter(r, c)}
                     animate={{
                       scale: selected ? 1.06 : 1,
-                      backgroundColor: found ? '#fce7f3' : selected ? '#fbcfe8' : '#ffffff',
+                      backgroundColor: found 
+                        ? (isSpangramCell ? '#ff0000' : '#fce7f3')
+                        : selected 
+                        ? '#fbcfe8' 
+                        : '#ffffff',
                     }}
                     className={`w-12 h-12 md:w-14 md:h-14 border-2 flex items-center justify-center text-xl font-bold rounded-full select-none relative z-20 ${
                       found
-                        ? 'border-pink-400 text-pink-700'
+                        ? isSpangramCell
+                          ? 'border-red-700 text-white'
+                          : 'border-pink-400 text-pink-700'
                         : selected
                         ? 'border-pink-500 text-pink-700'
                         : 'border-gray-300 text-gray-800'
@@ -350,19 +362,22 @@ export default function Strands() {
           <div className="flex flex-wrap gap-2 justify-center">
             {TARGETS.map((t) => {
               const found = foundIds.has(t.id)
+              // Only show words that have been found
+              if (!found) return null
+              
               return (
-                <span
+                <motion.span
                   key={t.id}
+                  initial={{ scale: 0, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
                   className={`px-3 py-1 rounded-full-lg font-semibold ${
-                    found
-                      ? t.kind === 'spangram'
-                        ? 'bg-pink-600 text-white'
-                        : 'bg-pink-200 text-pink-800'
-                      : 'bg-gray-200 text-gray-500'
+                    t.kind === 'spangram'
+                      ? 'bg-red-600 text-white'
+                      : 'bg-pink-200 text-pink-800'
                   }`}
                 >
                   {t.label}
-                </span>
+                </motion.span>
               )
             })}
           </div>

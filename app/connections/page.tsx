@@ -7,33 +7,42 @@ import Link from 'next/link'
 
 const GROUPS = [
   {
-    words: ['ROSE', 'TULIP', 'LILY', 'DAISY'],
+    words: ['VOID', 'REGIME', 'AUGUST', 'MONDAY'],
     color: 'bg-yellow-400',
     borderColor: 'border-yellow-500',
-    name: 'Flowers',
+    name: 'Mispronounced Words',
   },
   {
-    words: ['HEART', 'CUPID', 'KISS', 'ROMANCE'],
-    color: 'bg-pink-400',
-    borderColor: 'border-pink-500',
-    name: 'Love',
-  },
-  {
-    words: ['CHOCOLATE', 'CANDY', 'SWEET', 'TREAT'],
+    words: ['BEAR', 'MONKEY', 'DRAGON', 'CAT'],
     color: 'bg-green-400',
     borderColor: 'border-green-500',
-    name: 'Sweets',
+    name: 'Your Children',
   },
   {
-    words: ['DATE', 'DINNER', 'MOVIE', 'DANCE'],
+    words: ['CARHARTT', 'MATCH', 'HEART', 'SEX'],
+    color: 'bg-pink-400',
+    borderColor: 'border-pink-500',
+    name: 'Things (I Wanna See) On Fire',
+  },
+  {
+    words: ['READ', 'FUCK', 'CUDDLE', 'LAUGH'],
     color: 'bg-blue-400',
     borderColor: 'border-blue-500',
-    name: 'Activities',
+    name: 'Activities We Yes We Like',
   },
 ]
 
 const ALL_WORDS = GROUPS.flatMap((group) => group.words)
-const SHUFFLED_WORDS = [...ALL_WORDS].sort(() => Math.random() - 0.5)
+
+// Shuffle function to ensure words are scrambled
+const shuffleArray = <T,>(array: T[]): T[] => {
+  const shuffled = [...array]
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+  }
+  return shuffled
+}
 
 const MAX_MISTAKES = 4
 
@@ -45,6 +54,7 @@ export default function Connections() {
   const [gameLost, setGameLost] = useState(false)
   const [wordStates, setWordStates] = useState<Record<string, string>>({})
   const [shakeWords, setShakeWords] = useState<string[]>([])
+  const [shuffledWords] = useState<string[]>(() => shuffleArray(ALL_WORDS))
 
   // Organize words for display: solved groups in rows, then unsolved words in original shuffled order
   const getDisplayOrder = (): string[] => {
@@ -62,7 +72,7 @@ export default function Connections() {
     })
     
     // Add unsolved words in their original shuffled order
-    const unsolvedWords = SHUFFLED_WORDS.filter((word) => !solvedWords.has(word))
+    const unsolvedWords = shuffledWords.filter((word) => !solvedWords.has(word))
     displayOrder.push(...unsolvedWords)
     
     return displayOrder
